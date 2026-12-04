@@ -106,6 +106,7 @@ $ blank --style=theme/dark.css article.md
 
 - 最初に1回コンパイルし、そのあとファイルの変更を待つ
 - 監視するのは、原稿、スタイルの CSS ファイル、原稿が参照するローカルの画像
+  - ファイルの更新時刻と大きさを 0.3 秒ごとに見て、変わっていたらコンパイルし直す
   - フロントマターを自分で書き足したことによる変更では、コンパイルし直さない
 - 変更があるたびにコンパイルし直す
   - 原稿にエラーがあっても終了しない。エラーを表示して、次の変更を待つ
@@ -250,7 +251,8 @@ CommonMark と GFM (GitHub Flavored Markdown) の要素に対応する。
 
 埋め込みのとき。
 
-- 同じ画像を複数のページで使っても、データは1回だけ埋め込む
+- 同じ画像を複数のページで使うと、使った回数だけデータが埋め込まれる
+  - 1回だけにまとめるのは、あとで検討する
 - 埋め込んだ画像の合計が 20MB を超えたら、警告を出して `--image-dir` を案内する
   - 警告だけで、コンパイルは成功させる
 
@@ -265,26 +267,39 @@ CommonMark と GFM (GitHub Flavored Markdown) の要素に対応する。
 ### 構造
 
 ```html
+<html lang="ja" data-mode="light">
 <body>
   <main class="deck">
     <section class="slide heading-only" id="1">
-      <div class="slide-header">...</div>
+      <div class="slide-inner">
+        <div class="slide-header">...</div>
+      </div>
     </section>
     <section class="slide" id="2">
-      <div class="slide-header">...</div>
-      <div class="slide-body">...</div>
+      <div class="slide-inner">
+        <div class="slide-header">...</div>
+        <div class="slide-body"><div class="slide-content">...</div></div>
+      </div>
+      <aside class="note" hidden>...</aside>
     </section>
-    <section class="slide columns" id="3">
-      <div class="slide-header">...</div>
-      <div class="slide-columns" style="grid-template-columns: 3fr 2fr">
-        <div class="column">...</div>
-        <div class="column">...</div>
+    <section class="slide columns" id="3" data-skip>
+      <div class="slide-inner">
+        <div class="slide-header">...</div>
+        <div class="slide-columns" style="grid-template-columns: minmax(0, 3fr) minmax(0, 2fr)">
+          <div class="column">...</div>
+          <div class="column">...</div>
+        </div>
       </div>
     </section>
   </main>
   <div class="page-number">3 / 12</div>
 </body>
+</html>
 ```
+
+- `.slide-inner` は、はみ出したときに中身をまとめて縮小するための入れ物
+- `.slide-content` は、本文をひとかたまりとして中央に置くための入れ物
+- `skip` のページには `data-skip` 属性が付く
 
 `style.css` から使えるクラスは次のとおり。
 
@@ -296,11 +311,15 @@ CommonMark と GFM (GitHub Flavored Markdown) の要素に対応する。
 | `.slide.empty` | 空のページ (`.` や `_` だけのページ) |
 | `.slide.columns` | カラムのあるページ |
 | `.slide-header` | ページの上部に置く部分 (先頭の見出し。カラムのあるページでは、カラム指定より前の全体) |
-| `.slide-body` | 本文 |
+| `.slide-inner` | ページの中身の全体 |
+| `.slide-body` | 本文の領域 |
+| `.slide-content` | 本文のかたまり |
+| `.image-only` | 画像だけの本文 (`.slide-body`) やカラム (`.column`) |
 | `.slide-columns` | カラムを並べる入れ物 |
 | `.column` | 各カラム |
 | `.spacer` | `.` や `_` の行から作られる空き |
 | `.qr` | QR コードと URL のまとまり |
+| `.qr-code` | QR コードの画像 (SVG) |
 | `.qr-url` | QR コードの下の URL |
 | `.note` | 発表者ノート (画面には出ない) |
 | `.page-number` | ページ番号 |
@@ -402,6 +421,8 @@ HTML の `<title>` は、フロントマターの `title` にする。`title` �
 - 本文の途中にある見出しは、本文の一部として扱う
 - 空き (`.` や `_` の行) とコメントは、見出しだけかどうかの判定に含めない
 - 本文を「中央に置く」とは、本文をひとかたまりとして上下左右の中央に置くこと
+  - 左右の位置は、フロントマターの `justify-content` で `start` (左) や `end` (右) に変えられる。上下は中央のまま
+  - 値は CSS のカスタムプロパティ `--justify-content` として出すので、`style.css` からも変えられる
   - かたまりの中の文字は左揃えのまま (リストや段落を中央揃えにはしない)
   - 本文が領域いっぱいのときは、結果として上から並ぶ
 - 見出しのレベルではレイアウトを変えない (文字の大きさだけが変わる)
@@ -531,7 +552,7 @@ HTML の `<title>` は、フロントマターの `title` にする。`title` �
 :root {
   --font-family: ...;
   --font-family-code: ...;
-  --font-size: 48px;
+  --font-size: 56px;
   --color-text: #222;
   --color-background: #fff;
   --color-accent: #06c;
@@ -620,7 +641,9 @@ li { margin-block: 0.5em; }
 今回は入れていないが、あとで検討できるもの。
 
 - `--watch` のときにブラウザを自動で再読み込みする (ローカルサーバーが要る)
+- 同じ画像を複数回使ったときに、埋め込むデータを1回分にまとめる
 - 原稿から画像ごとに大きさを指定する記法
+- 本文の上下の位置を、フロントマターで指定するキー (今は `style.css` で `.slide-body { justify-content: start; }` と書けば変えられる)
 - 原稿と `style.css` を書き換えずにコンパイルするフラグ
 - 数式、図を描く記法 (Mermaid など)、脚注
 - 新しいバージョンのデフォルトスタイルで `style.css` を作り直す手段

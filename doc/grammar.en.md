@@ -180,6 +180,7 @@ mode: dark
 | `title` | The file name of the manuscript (without the extension) | The title of the talk. Used for the name of the output file and for the HTML `<title>` |
 | `aspect-ratio` | `16:9` | The ratio of width to height of a page |
 | `mode` | `light` | The color scheme. `light` (light background) or `dark` (dark background) |
+| `justify-content` | `center` | The horizontal position of the body. `start` (left), `center` (center), or `end` (right) |
 | `lang` | `ja` | The `lang` attribute of the HTML |
 | `breaks` | `true` | Whether a line break inside a paragraph is output as a line break |
 
@@ -199,6 +200,7 @@ When there is no front matter, a front matter with every key set to its default 
 title: article
 aspect-ratio: 16:9
 mode: light
+justify-content: center
 lang: ja
 breaks: true
 ---
@@ -222,6 +224,7 @@ This becomes the following.
 mode: dark
 title: article
 aspect-ratio: 16:9
+justify-content: center
 lang: ja
 breaks: true
 ---
@@ -271,6 +274,14 @@ When a new version of the tool adds a key, that key is also added at the next co
 - `light` is dark text on a light background. `dark` is light text on a dark background
 - Only the colors change. The size and placement of text do not change
 - The colors of syntax highlighting in code switch together with it
+
+### `justify-content`
+
+- It decides where the chunk of body text sits horizontally
+  - `center` is the center, `start` is the left (the same position as the headings), `end` is the right
+- Only the position of the chunk changes. Text inside the chunk stays left-aligned. The vertical position stays centered too
+- It has no effect on a page with headings only, on a title page, or on a page with columns
+- The same value applies to every page. It cannot be changed per page
 
 ## Columns
 
@@ -517,6 +528,7 @@ The placement is decided automatically from the content of the page. You do not 
 
 - "Headings" means the headings written consecutively at the start of the page (`#`, `##`, and so on). The level does not matter
 - The body stays left-aligned and is placed in the center as one chunk
+- The horizontal position of the body can be changed with `justify-content` in the front matter (`start` for the left, `end` for the right)
 - When the content does not fit in the page, it is shrunk automatically (down to 60%). Whatever still does not fit is cut off
 
 A guide to how much to write on one page.

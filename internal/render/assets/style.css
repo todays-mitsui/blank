@@ -1,0 +1,209 @@
+/* blank: the default look of the slides.
+   Edit the values here, or add your own rules at the end.
+   A page is 1080px tall; its width follows aspect-ratio (1920px for 16:9). */
+
+:root {
+  /* Fonts */
+  --font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Noto Sans CJK JP", Meiryo, system-ui, sans-serif;
+  --font-family-code: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --font-size: 56px;
+
+  /* Colors (mode: light) */
+  --color-text: #24292f;
+  --color-background: #ffffff;
+  --color-accent: #0969da;
+  --color-muted: #6e7781;
+  --color-border: #d0d7de;
+  --color-code-background: #f3f4f6;
+
+  /* Spacing */
+  --slide-padding: 80px;
+  --column-gap: 64px;
+}
+
+/* Colors (mode: dark) */
+[data-mode="dark"] {
+  --color-text: #e6edf3;
+  --color-background: #0d1117;
+  --color-accent: #6cb6ff;
+  --color-muted: #9198a1;
+  --color-border: #3d444d;
+  --color-code-background: #21262d;
+}
+
+/* Body text */
+.slide {
+  font-family: var(--font-family);
+  font-size: var(--font-size);
+  line-height: 1.5;
+  font-weight: 500;
+  font-feature-settings: "palt";
+  overflow-wrap: anywhere;
+}
+
+/* Paragraphs have no space between them. Put a "." line in the manuscript
+   to add one line of space. */
+p {
+  margin: 0;
+}
+
+/* Headings */
+h1, h2, h3, h4, h5, h6 {
+  margin: 0;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+h1 { font-size: 1.75em; }
+h2 { font-size: 1.5em; }
+h3 { font-size: 1.2em; }
+h4, h5, h6 { font-size: 1em; }
+
+/* The headings at the top of a page */
+.slide-header {
+  margin-bottom: 0.8em;
+}
+
+/* A page with headings only */
+.slide.heading-only .slide-header {
+  margin-bottom: 0;
+}
+
+.slide.heading-only h1 { font-size: 2.25em; }
+.slide.heading-only h2 { font-size: 1.75em; }
+
+/* A title page (<!-- title -->) */
+.slide.title .slide-header {
+  margin-bottom: 0.6em;
+}
+
+.slide.title h1 { font-size: 2.5em; }
+.slide.title h2 { font-size: 1.5em; }
+
+.slide.title .slide-body {
+  color: var(--color-muted);
+}
+
+/* Emphasis */
+strong {
+  font-weight: 700;
+  color: var(--color-accent);
+}
+
+em {
+  font-style: italic;
+}
+
+del {
+  color: var(--color-muted);
+}
+
+a {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* Lists */
+ul, ol {
+  margin: 0.2em 0;
+  padding-left: 1.3em;
+}
+
+li {
+  margin-block: 0.25em;
+}
+
+li::marker {
+  color: var(--color-accent);
+}
+
+/* Block quotes */
+blockquote {
+  margin: 0.4em 0;
+  padding: 0.1em 0 0.1em 0.8em;
+  border-left: 0.2em solid var(--color-border);
+  color: var(--color-muted);
+}
+
+/* Tables */
+table {
+  margin: 0.4em 0;
+  border-collapse: collapse;
+  font-size: 0.85em;
+}
+
+th, td {
+  padding: 0.35em 0.8em;
+  border-bottom: 2px solid var(--color-border);
+  text-align: left;
+}
+
+th {
+  font-weight: 700;
+  border-bottom-width: 4px;
+}
+
+/* Code */
+code {
+  font-family: var(--font-family-code);
+  font-size: 0.85em;
+  font-feature-settings: normal;
+  padding: 0.1em 0.3em;
+  border-radius: 0.25em;
+  background: var(--color-code-background);
+}
+
+pre {
+  margin: 0.4em 0;
+  padding: 0.8em 1em;
+  border-radius: 16px;
+  font-size: 0.7em;
+  line-height: 1.45;
+  tab-size: 4;
+  background: var(--color-code-background);
+}
+
+pre code {
+  font-size: 1em;
+  padding: 0;
+  background: none;
+}
+
+/* Horizontal rules (*** or ___) */
+hr {
+  margin: 0.6em 0;
+  border: 0;
+  border-top: 2px solid var(--color-border);
+}
+
+/* Images */
+img {
+  border-radius: 8px;
+}
+
+/* QR codes (![qr](URL)) */
+.qr {
+  gap: 0.4em;
+  color: var(--color-muted);
+  text-decoration: none;
+}
+
+.qr-code {
+  width: 360px;
+  height: 360px;
+  border-radius: 8px;
+}
+
+.qr-url {
+  max-width: 480px;
+  font-size: 0.5em;
+  line-height: 1.3;
+}
+
+/* Page number */
+.page-number {
+  font-family: var(--font-family);
+  font-size: 16px;
+  color: var(--color-muted);
+}

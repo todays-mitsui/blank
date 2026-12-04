@@ -1,0 +1,192 @@
+/* blank: the frame that makes the slides work. Every selector has zero
+   specificity, so anything written in style.css overrides it. */
+
+:where(html) {
+  height: 100%;
+  background: var(--color-background, #fff);
+}
+
+:where(body) {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+:where(.deck) {
+  position: fixed;
+  inset: 0;
+}
+
+:where(.slide) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--slide-width, 1920px);
+  height: 1080px;
+  transform: translate(-50%, -50%) scale(var(--scale, 1));
+  display: none;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: var(--slide-padding, 80px);
+  background: var(--color-background, #fff);
+  color: var(--color-text, #222);
+}
+
+:where(.slide.current) {
+  display: block;
+}
+
+:where(.slide-inner) {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  transform-origin: 0 0;
+}
+
+:where(.slide-header) {
+  flex: none;
+}
+
+:where(.slide-body) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  /* The horizontal position of the body. --justify-content comes from the
+     front matter (start, center or end). */
+  align-items: safe var(--justify-content, center);
+}
+
+:where(.slide-content) {
+  max-width: 100%;
+}
+
+/* A page with headings only: the headings sit in the center. */
+:where(.heading-only .slide-header) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: center;
+  text-align: center;
+}
+
+/* A title page: headings and body sit together in the center. */
+:where(.title .slide-inner) {
+  justify-content: safe center;
+  align-items: center;
+  text-align: center;
+}
+
+:where(.title .slide-header),
+:where(.title .slide-body) {
+  flex: none;
+}
+
+:where(.slide-columns) {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: var(--column-gap, 64px);
+  align-content: safe center;
+  align-items: start;
+}
+
+:where(.column) {
+  min-width: 0;
+}
+
+:where(.spacer) {
+  height: 1lh;
+}
+
+:where(.slide img) {
+  max-width: 100%;
+}
+
+/* A page or column with images only: the images fill the area. */
+:where(.slide-body.image-only .slide-content) {
+  width: 100%;
+  height: 100%;
+}
+
+:where(.slide-body.image-only p) {
+  display: flex;
+  gap: var(--column-gap, 64px);
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+:where(.slide-body.image-only img) {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  object-fit: contain;
+}
+
+:where(.column.image-only img) {
+  width: 100%;
+  height: auto;
+}
+
+:where(.image-only br) {
+  display: none;
+}
+
+:where(.slide pre) {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: pre;
+}
+
+:where(.qr) {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: top;
+}
+
+:where(.qr-code) {
+  display: block;
+}
+
+:where(.qr-url) {
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+:where(.page-number) {
+  position: fixed;
+  right: 24px;
+  bottom: 16px;
+}
+
+@media print {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+  }
+
+  .deck {
+    position: static;
+  }
+
+  .slide {
+    display: block !important;
+    position: relative;
+    left: 0;
+    top: 0;
+    transform: none;
+    break-after: page;
+    break-inside: avoid;
+  }
+
+  .page-number {
+    display: none;
+  }
+}

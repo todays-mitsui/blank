@@ -1,0 +1,4 @@
+# The binary built with "go build -o blank ."
+/blank
+/blank.exe
+/example/*.html

@@ -180,6 +180,7 @@ mode: dark
 | `title` | 原稿のファイルの名前 (拡張子を除く) | 発表のタイトル。出力するファイルの名前と、HTML の `<title>` に使う |
 | `aspect-ratio` | `16:9` | ページの縦横の比 |
 | `mode` | `light` | 配色。`light` (明るい背景) または `dark` (暗い背景) |
+| `justify-content` | `center` | 本文を置く左右の位置。`start` (左)、`center` (中央)、`end` (右) |
 | `lang` | `ja` | HTML の `lang` 属性 |
 | `breaks` | `true` | 段落の中の改行を改行として出すか |
 
@@ -199,6 +200,7 @@ mode: dark
 title: article
 aspect-ratio: 16:9
 mode: light
+justify-content: center
 lang: ja
 breaks: true
 ---
@@ -222,6 +224,7 @@ mode: dark
 mode: dark
 title: article
 aspect-ratio: 16:9
+justify-content: center
 lang: ja
 breaks: true
 ---
@@ -271,6 +274,14 @@ breaks: true
 - `light` は明るい背景に暗い文字、`dark` は暗い背景に明るい文字
 - 配色だけが変わる。文字の大きさや配置は変わらない
 - コードのシンタックスハイライトの色も、合わせて切り替わる
+
+### `justify-content`
+
+- 本文のかたまりを、左右のどこに置くかを決める
+  - `center` は中央、`start` は左 (見出しと同じ位置)、`end` は右
+- 変わるのは本文のかたまりの位置だけ。かたまりの中の文字は左揃えのまま。上下の位置も中央のまま
+- 見出しだけのページ、タイトルページ、カラムのあるページには効かない
+- すべてのページに同じ値が効く。ページごとには変えられない
 
 ## カラム
 
@@ -517,6 +528,7 @@ ws          = { 空白 } ;
 
 - 「見出し」は、ページの先頭に続けて書かれた見出し (`#` `##` など)。レベルは問わない
 - 本文は左揃えのまま、ひとかたまりとして中央に置かれる
+- 本文の左右の位置は、フロントマターの `justify-content` で変えられる (`start` で左、`end` で右)
 - 中身がページに収まらないときは、自動で縮小される (60% まで)。それでも収まらない分は切れる
 
 1ページに書く量の目安。

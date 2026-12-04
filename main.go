@@ -1,0 +1,314 @@
+// Command blank turns a Markdown file into presentation slides (HTML).
+package main
+
+import (
+	_ "embed"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	"github.com/todays-mitsui/blank/internal/build"
+)
+
+//go:embed doc/grammar.ja.md
+var grammarJA string
+
+//go:embed doc/grammar.en.md
+var grammarEN string
+
+// version is set at build time with -ldflags "-X main.version=...".
+var version = ""
+
+const usage = `blank turns a Markdown file into presentation slides (HTML).
+
+Usage:
+  blank [flags] <input.md>
+
+Flags:
+      --style <path>       CSS file that decides the look
+                           (default: style.css next to the input; generated if missing)
+  -o, --output <path>      output file or directory ("-" for standard output)
+  -w, --watch              compile again whenever a file changes
+      --open               open the result in the browser
+      --image-dir <dir>    copy images into this directory instead of embedding them
+      --grammar [ja|en]    print the manuscript grammar as Markdown (default: en)
+      --version            print the version
+  -h, --help               print this help
+`
+
+type usageError struct{ msg string }
+
+func (e *usageError) Error() string { return e.msg }
+
+type config struct {
+	input    string
+	output   string
+	style    string
+	imageDir string
+	watch    bool
+	open     bool
+	help     bool
+	version  bool
+	grammar  string // "", "ja" or "en"
+}
+
+func parseArgs(args []string) (*config, error) {
+	c := &config{}
+	var inputs []string
+
+	// value returns the value of a flag given as --flag=value or --flag value.
+	value := func(name, inline string, hasInline bool, i *int) (string, error) {
+		if hasInline {
+			return inline, nil
+		}
+		if *i+1 >= len(args) {
+			return "", &usageError{fmt.Sprintf("flag %s needs a value", name)}
+		}
+		*i++
+		return args[*i], nil
+	}
+
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			inputs = append(inputs, args[i+1:]...)
+			break
+		}
+		if a == "-" || !strings.HasPrefix(a, "-") {
+			inputs = append(inputs, a)
+			continue
+		}
+		name, inline, hasInline := strings.Cut(a, "=")
+		var err error
+		switch name {
+		case "-h", "--help":
+			c.help = true
+		case "--version":
+			c.version = true
+		case "-w", "--watch":
+			c.watch = true
+		case "--open":
+			c.open = true
+		case "-o", "--output":
+			c.output, err = value(name, inline, hasInline, &i)
+		case "--style":
+			c.style, err = value(name, inline, hasInline, &i)
+		case "--image-dir":
+			c.imageDir, err = value(name, inline, hasInline, &i)
+		case "--grammar":
+			lang := "en"
+			if hasInline {
+				lang = inline
+			} else if i+1 < len(args) && (args[i+1] == "ja" || args[i+1] == "en") {
+				i++
+				lang = args[i]
+			}
+			if lang != "ja" && lang != "en" {
+				return nil, &usageError{fmt.Sprintf("unknown language %q for --grammar (use ja or en)", lang)}
+			}
+			c.grammar = lang
+		default:
+			return nil, &usageError{fmt.Sprintf("unknown flag %s", name)}
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if c.help || c.version || c.grammar != "" {
+		return c, nil
+	}
+	switch {
+	case len(inputs) == 0:
+		return nil, &usageError{"no input file"}
+	case len(inputs) > 1:
+		return nil, &usageError{"only one input file can be given"}
+	case inputs[0] == "-":
+		return nil, &usageError{"reading the manuscript from standard input is not supported"}
+	}
+	c.input = inputs[0]
+
+	if c.output == "-" {
+		switch {
+		case c.watch:
+			return nil, &usageError{"--watch cannot be used with --output -"}
+		case c.open:
+			return nil, &usageError{"--open cannot be used with --output -"}
+		case c.imageDir != "":
+			return nil, &usageError{"--image-dir cannot be used with --output -"}
+		}
+	}
+	return c, nil
+}
+
+func versionString() string {
+	if version != "" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return "dev"
+}
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	c, err := parseArgs(args)
+	if err != nil {
+		fmt.Fprintf(stderr, "blank: %v\n\n%s", err, usage)
+		return 2
+	}
+	switch {
+	case c.help:
+		fmt.Fprint(stdout, usage)
+		return 0
+	case c.version:
+		fmt.Fprintln(stdout, "blank "+versionString())
+		return 0
+	case c.grammar == "ja":
+		fmt.Fprint(stdout, grammarJA)
+		return 0
+	case c.grammar == "en":
+		fmt.Fprint(stdout, grammarEN)
+		return 0
+	}
+
+	opts := build.Options{
+		Input:    c.input,
+		Output:   c.output,
+		Style:    c.style,
+		ImageDir: c.imageDir,
+		Stdout:   stdout,
+		Stderr:   stderr,
+	}
+
+	res, err := build.Run(opts)
+	if err != nil {
+		fmt.Fprintf(stderr, "blank: %v\n", err)
+		// With --watch, an error does not end the run: wait for the next change.
+		if !c.watch || errors.Is(err, os.ErrNotExist) {
+			return 1
+		}
+	} else {
+		report(stderr, res)
+		if c.open {
+			openBrowser(stderr, res.Output)
+		}
+	}
+	if !c.watch {
+		return 0
+	}
+	return watch(opts, res, c.open && err != nil, stderr)
+}
+
+func report(stderr io.Writer, res *build.Result) {
+	if res.Output != "" {
+		fmt.Fprintf(stderr, "wrote %s\n", res.Output)
+	}
+}
+
+type stamp struct {
+	mod  time.Time
+	size int64
+	ok   bool
+}
+
+func snapshot(paths []string) map[string]stamp {
+	m := make(map[string]stamp, len(paths))
+	for _, p := range paths {
+		if fi, err := os.Stat(p); err == nil {
+			m[p] = stamp{mod: fi.ModTime(), size: fi.Size(), ok: true}
+		} else {
+			m[p] = stamp{}
+		}
+	}
+	return m
+}
+
+func changed(a, b map[string]stamp) bool {
+	if len(a) != len(b) {
+		return true
+	}
+	for p, s := range a {
+		if b[p] != s {
+			return true
+		}
+	}
+	return false
+}
+
+// watch compiles again whenever one of the watched files changes. The
+// snapshot is taken after each compilation, so the files blank writes itself
+// (front matter, style.css) do not start another one.
+func watch(opts build.Options, res *build.Result, openPending bool, stderr io.Writer) int {
+	fmt.Fprintln(stderr, "watching for changes (Ctrl+C to stop)")
+	interrupt := make(chan os.Signal, 1)
+	signal.Notify(interrupt, os.Interrupt)
+
+	paths := res.Watched
+	last := snapshot(paths)
+	tick := time.NewTicker(300 * time.Millisecond)
+	defer tick.Stop()
+
+	for {
+		select {
+		case <-interrupt:
+			return 0
+		case <-tick.C:
+		}
+		if !changed(last, snapshot(paths)) {
+			continue
+		}
+		// Let the editor finish writing.
+		time.Sleep(50 * time.Millisecond)
+		r, err := build.Run(opts)
+		if err != nil {
+			fmt.Fprintf(stderr, "blank: %v\n", err)
+		} else {
+			report(stderr, r)
+			if openPending {
+				openBrowser(stderr, r.Output)
+				openPending = false
+			}
+		}
+		if r != nil && len(r.Watched) > 0 {
+			paths = r.Watched
+		}
+		last = snapshot(paths)
+	}
+}
+
+func openBrowser(stderr io.Writer, path string) {
+	if path == "" {
+		return
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		abs = path
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", abs)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", abs)
+	default:
+		cmd = exec.Command("xdg-open", abs)
+	}
+	if err := cmd.Start(); err != nil {
+		fmt.Fprintf(stderr, "blank: cannot open the browser: %v\n", err)
+		return
+	}
+	go func() { _ = cmd.Wait() }()
+}
