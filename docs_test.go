@@ -88,7 +88,7 @@ func TestCompile(t *testing.T) {
 		t.Fatalf("code %d: %s", code, errOut.String())
 	}
 
-	html, err := os.ReadFile(filepath.Join(dir, "My Talk_ Part 1.html"))
+	html, err := os.ReadFile(filepath.Join(dir, "article.html"))
 	if err != nil {
 		t.Fatalf("output: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestCompile(t *testing.T) {
 	if strings.Contains(errOut.String(), "generated") || strings.Contains(errOut.String(), "added") {
 		t.Errorf("second run wrote again: %s", errOut.String())
 	}
-	html, _ = os.ReadFile(filepath.Join(dir, "My Talk_ Part 1.html"))
+	html, _ = os.ReadFile(filepath.Join(dir, "article.html"))
 	if !strings.Contains(string(html), "em { color: red; }") {
 		t.Errorf("output does not use the edited style.css")
 	}

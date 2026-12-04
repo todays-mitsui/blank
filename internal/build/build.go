@@ -106,7 +106,7 @@ func Run(opts Options) (*Result, error) {
 		return res, err
 	}
 
-	out := outputPath(opts.Output, dir, fileName(doc.FrontMatter.Title, name)+".html")
+	out := outputPath(opts.Output, dir, name+".html")
 
 	images := &render.Images{BaseDir: dir, Warn: func(msg string) { warn(0, msg) }}
 	if opts.ImageDir != "" {
@@ -170,26 +170,6 @@ func writeKeepingMode(path string, data []byte) error {
 		mode = fi.Mode().Perm()
 	}
 	return os.WriteFile(path, data, mode)
-}
-
-// fileName turns a title into a file name. It falls back to the name of the
-// manuscript when nothing usable remains.
-func fileName(title, fallback string) string {
-	s := strings.Map(func(r rune) rune {
-		switch r {
-		case '/', '\\', ':', '*', '?', '"', '<', '>', '|':
-			return '_'
-		}
-		if r < 0x20 || r == 0x7f {
-			return '_'
-		}
-		return r
-	}, title)
-	s = strings.Trim(s, " \t.")
-	if s == "" {
-		return fallback
-	}
-	return s
 }
 
 // outputPath decides where the HTML is written.

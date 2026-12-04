@@ -177,7 +177,7 @@ mode: dark
 
 | Key | Default | Meaning |
 |---|---|---|
-| `title` | The file name of the manuscript (without the extension) | The title of the talk. Used for the name of the output file and for the HTML `<title>` |
+| `title` | The file name of the manuscript (without the extension) | The title of the talk. Used for the HTML `<title>` |
 | `aspect-ratio` | `16:9` | The ratio of width to height of a page |
 | `mode` | `light` | The color scheme. `light` (light background) or `dark` (dark background) |
 | `justify-content` | `center` | The horizontal position of the body. `start` (left), `center` (center), or `end` (right) |
@@ -237,7 +237,6 @@ breaks: true
 Common to both cases.
 
 - `title` is set to the file name of the manuscript (without the extension)
-  - The name of the output file is the same as before the key was added (`article.html`)
   - `<title>` becomes `article`. Rewrite it if you want the title of the talk there
 - Nothing after the front matter is changed, not even one character. The kind of line break (LF or CRLF) follows the original manuscript
 - Nothing is written to a manuscript that already has every key
@@ -252,14 +251,12 @@ When a new version of the tool adds a key, that key is also added at the next co
 
 ### `title`
 
-- It becomes the name of the output file (`title: Title of the talk` gives `Title of the talk.html`)
-  - The output directory does not change (the same place as the manuscript)
-  - When a file name is given with `-o`, `-o` wins
-  - Characters that cannot be used in a file name (`/` `\` `:` `*` `?` `"` `<` `>` `|` and control characters) are replaced with `_`
-  - Leading and trailing whitespace and `.` are removed. If nothing remains, the file name of the manuscript is used
-- It becomes the HTML `<title>`
+- It becomes the HTML `<title>` (the name shown on the browser tab)
+- It is not used for the name of the output file
+  - `article.md` becomes `article.html`, whatever `title` says
+  - To change the file name, use `-o`
 - When it is not written, the file name of the manuscript (without the extension) is used
-  - For `article.md`, the file name is `article.html` and `<title>` is `article`
+  - For `article.md`, `<title>` is `article`
   - This value is added to the front matter ([Filling in the front matter](#filling-in-the-front-matter))
 - The title is never taken from a heading in the manuscript
 
