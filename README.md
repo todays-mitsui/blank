@@ -131,6 +131,8 @@ em { color: crimson; font-style: normal; }
 li { margin-block: 0.5em; }
 ```
 
+変えられる値や使えるクラスは [doc/style.ja.md](./doc/style.ja.md) にあります。
+
 ### blank が書き換えるファイル
 
 blank は、出力の HTML のほかに、次の2つのファイルに書き込むことがあります。どちらも、いま効いている設定をファイルとして見えるようにするためです。
@@ -161,6 +163,8 @@ $ blank --grammar ja | pbcopy
 | [doc/spec.md](./doc/spec.md) | ツールの振る舞い (CLI、出力する HTML、スタイル) |
 | [doc/grammar.ja.md](./doc/grammar.ja.md) | 原稿の文法 (日本語)。英語版と食い違うときは、こちらが正しい内容です |
 | [doc/grammar.en.md](./doc/grammar.en.md) | 原稿の文法 (英語)。日本語版の翻訳です |
+| [doc/style.ja.md](./doc/style.ja.md) | 見た目の変え方 (`style.css` の書き方、日本語)。英語版と食い違うときは、こちらが正しい内容です |
+| [doc/style.en.md](./doc/style.en.md) | 見た目の変え方 (英語)。日本語版の翻訳です |
 
 ## 謝辞
 
