@@ -106,7 +106,7 @@ func Run(opts Options) (*Result, error) {
 		return res, err
 	}
 
-	out := outputPath(opts.Output, dir, name+".html")
+	out := OutputPath(opts)
 
 	images := &render.Images{BaseDir: dir, Warn: func(msg string) { warn(0, msg) }}
 	if opts.ImageDir != "" {
@@ -172,8 +172,12 @@ func writeKeepingMode(path string, data []byte) error {
 	return os.WriteFile(path, data, mode)
 }
 
-// outputPath decides where the HTML is written.
-func outputPath(flag, dir, name string) string {
+// OutputPath returns where Run writes the HTML of the manuscript: a path, or
+// "-" for standard output.
+func OutputPath(opts Options) string {
+	in, flag := opts.Input, opts.Output
+	dir := filepath.Dir(in)
+	name := strings.TrimSuffix(filepath.Base(in), filepath.Ext(in)) + ".html"
 	switch {
 	case flag == "":
 		return filepath.Join(dir, name)
