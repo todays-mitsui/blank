@@ -78,6 +78,7 @@ blank [flags] <input.md>...
 | `-w`, `--watch` | ファイルが変わるたびにコンパイルし直す |
 | `--open` | コンパイルしたあと、ブラウザで開く |
 | `--image-dir <dir>` | 画像を埋め込まず、このディレクトリにコピーして参照する ([画像の持ち方](#画像の持ち方)) |
+| `--url <url>` | HTML を公開する URL を指定する。リンクのプレビューに使うメタデータを付ける ([`--url`](#--url)) |
 | `--grammar [ja\|en]` | 原稿の文法を Markdown で標準出力に出す。言語を省くと英語 |
 | `--version` | バージョンを表示する |
 | `-h`, `--help` | 使い方を表示する |
@@ -122,6 +123,48 @@ $ blank --style=theme/dark.css article.md
 - 原稿を複数渡したときは、指定したパスをいつもディレクトリとみなす (`-o dist` で `dist/a.html` と `dist/b.html`)
   - そのパスにディレクトリでないファイルがあるときはエラー
   - `-` は指定できない (エラー)
+
+### `--url`
+
+```
+$ blank --url https://example.com/slides/article.html article.md
+```
+
+- HTML を公開する URL を、スキームから始まる完全な形で渡す
+  - `http://` か `https://` で始まらないもの、フラグメント (`#...`) が付いたものは、引数の誤り
+- ファイルの URL を渡すと、その URL をそのまま使う (`--url https://example.com/slides/article.html`)
+  - 出力のファイルの名前と合っているかは見ない
+- ディレクトリの URL を渡すと、その中に出力のファイルの名前で置くものとみなす (`--url https://example.com/slides/` で `https://example.com/slides/article.html`)
+  - 末尾が `/` のとき、またはパスがないとき (`https://example.com`) に、ディレクトリとみなす ([`--output`](#--output) と同じ考え方)
+  - ファイルの名前は、出力の HTML のものを使う (`-o dist/index.html --url https://example.com/talk/` で `https://example.com/talk/index.html`)
+  - クエリ (`?...`) は捨てる
+- HTML に、公開先を知らないと書けないメタデータを入れる ([公開のためのメタデータ](#公開のためのメタデータ))
+- HTML と同じディレクトリに、メタデータが指すファイルを書く
+  - `<名前>.og.png`: `og:image` の画像
+  - `<名前>.oembed.json`: oEmbed のレスポンス
+  - `<名前>` は、出力の HTML のファイルの名前から拡張子を除いたもの
+  - この2つのファイルの URL は、`--url` の URL と同じディレクトリにあるものとして決める。HTML と一緒に同じ場所へ置く前提
+- 原稿を複数渡したときは、`--url` をいつもディレクトリの URL とみなす (`--url https://example.com/slides` で `https://example.com/slides/a.html` と `https://example.com/slides/b.html`)
+- `--output -` とは一緒に使えない (引数の誤り)
+- 指定しなかったときは、メタデータを入れず、ファイルも書かない
+
+`og:image` の画像の作り方。
+
+- `<!-- title -->` を付けた最初のページを画像にする。なければ、最初のページ。`ignore` のページは対象にしない
+- そのページだけの HTML を作り、ヘッドレスのブラウザで開いて撮る
+  - 見た目は、ブラウザで開いたときのスライドと同じ。ページ番号だけ出さない
+  - 大きさは 1200×630。スライドの縦横比が違うときは、スライドを収まる大きさで中央に置き、余白は背景色になる
+- ブラウザは、手元の Chrome、Chromium、Edge を探して使う
+  - 環境変数 `CHROME_PATH` があれば、それを使う。そのパスが実行できなければ、ほかは探さない
+  - 次に、`PATH` にあるコマンド (`google-chrome` `chromium` `microsoft-edge` など)
+  - 次に、OS ごとの既定のインストール先
+- root で動かしたとき (CI のコンテナなど) は、ブラウザに `--no-sandbox` を付ける
+  - Chrome は、root のときサンドボックスを付けたままでは起動しないため。開くのは blank が書いたばかりの HTML だけ
+  - Linux では `--disable-dev-shm-usage` も付ける (コンテナの `/dev/shm` が小さくても撮れるようにするため)
+- フォントは、ブラウザを動かす環境のものが使われる
+  - `style.css` が指定するフォントがなければ、ブラウザが代わりのフォントを選ぶ。日本語のフォントが1つもない環境では、文字が四角 (豆腐) になる。blank はこれを検出しない
+- ブラウザがない、または撮れなかったときは、警告を出して `og:image` を省く。ほかのメタデータと oEmbed のファイルは書く (終了コードは 0)
+- `--watch` のときは、画像にするページの HTML が前回と同じなら、撮り直さない
 
 ### `--watch`
 
@@ -252,6 +295,7 @@ CommonMark と GFM (GitHub Flavored Markdown) の要素に対応する。
 ### ファイル
 
 - HTML ファイル1つに、CSS・JavaScript・QR コードをすべて埋め込む
+  - `--url` を指定したときだけ、HTML のほかに2つのファイルを書く ([`--url`](#--url))
 - `http://` `https://` の画像は取得せず、参照のまま残す
   - リモートの画像を貼ったスライドは、表示するときにネットワークが要る
 
@@ -352,6 +396,29 @@ CommonMark と GFM (GitHub Flavored Markdown) の要素に対応する。
 HTML の `<title>` は、フロントマターの `title` にする。`title` がないときは、原稿のファイルの名前 (拡張子を除く) にする。
 
 原稿の見出しからは決めない。
+
+### 公開のためのメタデータ
+
+`--url` を指定したときだけ、`<head>` に次のものを入れる ([`--url`](#--url))。
+
+| 要素 | 値 |
+|---|---|
+| `<link rel="canonical">` | `--url` の URL |
+| `og:type` | `website` |
+| `og:title` | フロントマターの `title` |
+| `og:url` | `--url` の URL |
+| `og:image` `og:image:width` `og:image:height` | 画像の URL と大きさ (1200×630)。画像を作れなかったときは入れない |
+| `twitter:card` | `summary_large_image`。画像を作れなかったときは `summary` |
+| `<link rel="alternate" type="application/json+oembed">` | oEmbed のファイルの URL |
+
+- `og:description` は入れない (原稿に、説明として使える決まった場所がないため)
+
+oEmbed のファイル (`<名前>.oembed.json`) は、`type` が `rich` のレスポンスを、そのまま JSON で書いたもの。
+
+- `html` は、`--url` の URL を開く `<iframe>`。幅は 640px、高さはフロントマターの `aspect-ratio` から決める
+- `title` は、フロントマターの `title`
+- 画像を作れたときは、`thumbnail_url` `thumbnail_width` `thumbnail_height` を入れる
+- 静的なファイルなので、oEmbed の `maxwidth` `maxheight` には応じない
 
 ## 表示と操作
 
@@ -635,6 +702,7 @@ li { margin-block: 0.5em; }
   - goldmark には続きの行の解釈を止める設定がないので、該当する箇所に空行を補ってから変換する
   - 空行を補うと、リストが「ゆるいリスト」として変換されることがある。補ったかどうかで見た目が変わらないようにする
 - 出力はテストしやすいように、同じ入力から常に同じ結果になるようにする
+- `og:image` の画像は、ブラウザをコマンドとして起動して撮る (`--headless --screenshot`)。ブラウザを操作するライブラリは入れない
 
 ## 仮に決めたことと、残っていること
 
@@ -656,6 +724,9 @@ li { margin-block: 0.5em; }
 - はみ出したときに自動で縮小すること
 - 本文を中央に置くとき、かたまりを中央に置いて文字は左揃えのままにすること
 - カラムのあるページで、カラム全体を上下の中央に寄せること
+- `og:image` の画像を、スライドの縦横比ではなく 1200×630 にすること
+- oEmbed の埋め込みの幅を 640px にすること
+- `--url` で作るファイルの名前を `<名前>.og.png` と `<名前>.oembed.json` にすること
 
 まだ決めていないこと。
 

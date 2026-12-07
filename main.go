@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -40,6 +41,10 @@ Flags:
   -w, --watch              compile again whenever a file changes
       --open               open the result in the browser
       --image-dir <dir>    copy images into this directory instead of embedding them
+      --url <url>          full URL the HTML will be published at, or of its
+                           directory (ends with "/", or several inputs are given);
+                           adds the metadata for link previews (Open Graph, oEmbed)
+                           and writes the files it needs
       --grammar [ja|en]    print the manuscript grammar as Markdown (default: en)
       --version            print the version
   -h, --help               print this help
@@ -54,6 +59,7 @@ type config struct {
 	output   string
 	style    string
 	imageDir string
+	url      string
 	watch    bool
 	open     bool
 	help     bool
@@ -104,6 +110,10 @@ func parseArgs(args []string) (*config, error) {
 			c.style, err = value(name, inline, hasInline, &i)
 		case "--image-dir":
 			c.imageDir, err = value(name, inline, hasInline, &i)
+		case "--url":
+			if c.url, err = value(name, inline, hasInline, &i); err == nil {
+				err = checkURL(c.url)
+			}
 		case "--grammar":
 			lang := "en"
 			if hasInline {
@@ -147,9 +157,25 @@ func parseArgs(args []string) (*config, error) {
 			return nil, &usageError{"--open cannot be used with --output -"}
 		case c.imageDir != "":
 			return nil, &usageError{"--image-dir cannot be used with --output -"}
+		case c.url != "":
+			return nil, &usageError{"--url cannot be used with --output -"}
 		}
 	}
 	return c, nil
+}
+
+// checkURL reports whether s can be the address of the published HTML.
+func checkURL(s string) error {
+	u, err := url.Parse(s)
+	switch {
+	case err != nil:
+		return &usageError{fmt.Sprintf("--url %s is not a URL", s)}
+	case (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
+		return &usageError{fmt.Sprintf("--url %s must be a full URL that starts with http:// or https://", s)}
+	case u.Fragment != "" || strings.HasSuffix(s, "#"):
+		return &usageError{fmt.Sprintf("--url %s must not have a fragment (#...)", s)}
+	}
+	return nil
 }
 
 // expandInputs expands the patterns the shell left as they are (as on
@@ -192,6 +218,22 @@ func plan(c *config, stdout, stderr io.Writer) ([]build.Options, error) {
 		}
 	}
 
+	// A URL that ends with "/" is the directory the HTML is published in,
+	// as with --output. Several inputs cannot share one URL either: it is
+	// then always their directory.
+	var base *url.URL
+	if c.url != "" {
+		u, _ := url.Parse(c.url)
+		if dir := u.Path == "" || strings.HasSuffix(u.Path, "/"); dir || len(c.inputs) > 1 {
+			base = u
+			base.RawQuery = ""
+			if !dir {
+				base.Path += "/"
+				base.RawPath = ""
+			}
+		}
+	}
+
 	all := make([]build.Options, 0, len(c.inputs))
 	from := map[string]string{}
 	for _, in := range c.inputs {
@@ -200,6 +242,7 @@ func plan(c *config, stdout, stderr io.Writer) ([]build.Options, error) {
 			Output:   output,
 			Style:    c.style,
 			ImageDir: c.imageDir,
+			URL:      c.url,
 			Stdout:   stdout,
 			Stderr:   stderr,
 		}
@@ -212,6 +255,9 @@ func plan(c *config, stdout, stderr io.Writer) ([]build.Options, error) {
 				return nil, &usageError{fmt.Sprintf("%s and %s would both be written to %s", other, in, out)}
 			}
 			from[key] = in
+			if base != nil {
+				opts.URL = base.JoinPath(filepath.Base(out)).String()
+			}
 		}
 		all = append(all, opts)
 	}
@@ -297,6 +343,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 func report(stderr io.Writer, res *build.Result) {
 	if res.Output != "" {
 		fmt.Fprintf(stderr, "wrote %s\n", res.Output)
+	}
+	for _, p := range res.Extra {
+		fmt.Fprintf(stderr, "wrote %s\n", p)
 	}
 }
 

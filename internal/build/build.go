@@ -24,6 +24,10 @@ type Options struct {
 	Style string
 	// ImageDir is the value of --image-dir, or empty to embed images.
 	ImageDir string
+	// URL is the address the HTML will be published at (--url), or empty.
+	// With it, the HTML carries the metadata other sites read (Open Graph,
+	// oEmbed), and the files that metadata points to are written next to it.
+	URL string
 
 	Stdout io.Writer
 	Stderr io.Writer
@@ -33,6 +37,8 @@ type Options struct {
 type Result struct {
 	// Output is the path of the HTML file; empty when written to standard output.
 	Output string
+	// Extra lists the other files written next to the HTML (--url).
+	Extra []string
 	// Watched lists the files the output depends on.
 	Watched []string
 }
@@ -114,14 +120,32 @@ func Run(opts Options) (*Result, error) {
 		images.Ref = filepath.ToSlash(opts.ImageDir)
 	}
 
-	page, err := render.HTML(pages, render.Options{
+	ropts := render.Options{
 		FrontMatter: doc.FrontMatter,
 		Style:       style,
 		Images:      images,
 		Warn:        func(msg string) { warn(0, msg) },
-	})
+	}
+	page, err := render.HTML(pages, ropts)
 	if err != nil {
 		return res, fail(err)
+	}
+	// The files for --url are written only once the manuscript is known to
+	// compile; the HTML is then rendered again with what it says about them.
+	if opts.URL != "" && out != "-" {
+		imageFiles, embedded := images.Files, images.Embedded
+		meta, err := share(opts, out, pages, ropts, warn, res)
+		if err != nil {
+			return res, err
+		}
+		ropts.Meta = meta
+		quiet := *images
+		quiet.Warn = func(string) {}
+		ropts.Images, ropts.Warn = &quiet, func(string) {}
+		if page, err = render.HTML(pages, ropts); err != nil {
+			return res, fail(err)
+		}
+		images.Files, images.Embedded = imageFiles, embedded
 	}
 	res.Watched = append(res.Watched, images.Files...)
 
