@@ -1,4 +1,4 @@
-// Command blank turns a Markdown file into presentation slides (HTML).
+// Command blank turns Markdown files into presentation slides (HTML).
 package main
 
 import (
@@ -27,15 +27,16 @@ var grammarEN string
 // version is set at build time with -ldflags "-X main.version=...".
 var version = ""
 
-const usage = `blank turns a Markdown file into presentation slides (HTML).
+const usage = `blank turns Markdown files into presentation slides (HTML).
 
 Usage:
-  blank [flags] <input.md>
+  blank [flags] <input.md>...
 
 Flags:
       --style <path>       CSS file that decides the look
                            (default: style.css next to the input; generated if missing)
-  -o, --output <path>      output file or directory ("-" for standard output)
+  -o, --output <path>      output file or directory ("-" for standard output);
+                           a directory when several inputs are given
   -w, --watch              compile again whenever a file changes
       --open               open the result in the browser
       --image-dir <dir>    copy images into this directory instead of embedding them
@@ -49,7 +50,7 @@ type usageError struct{ msg string }
 func (e *usageError) Error() string { return e.msg }
 
 type config struct {
-	input    string
+	inputs   []string
 	output   string
 	style    string
 	imageDir string
@@ -126,18 +127,20 @@ func parseArgs(args []string) (*config, error) {
 	if c.help || c.version || c.grammar != "" {
 		return c, nil
 	}
-	switch {
-	case len(inputs) == 0:
+	if len(inputs) == 0 {
 		return nil, &usageError{"no input file"}
-	case len(inputs) > 1:
-		return nil, &usageError{"only one input file can be given"}
-	case inputs[0] == "-":
-		return nil, &usageError{"reading the manuscript from standard input is not supported"}
 	}
-	c.input = inputs[0]
+	for _, in := range inputs {
+		if in == "-" {
+			return nil, &usageError{"reading the manuscript from standard input is not supported"}
+		}
+	}
+	c.inputs = expandInputs(inputs)
 
 	if c.output == "-" {
 		switch {
+		case len(c.inputs) > 1:
+			return nil, &usageError{"--output - cannot be used with several input files"}
 		case c.watch:
 			return nil, &usageError{"--watch cannot be used with --output -"}
 		case c.open:
@@ -147,6 +150,72 @@ func parseArgs(args []string) (*config, error) {
 		}
 	}
 	return c, nil
+}
+
+// expandInputs expands the patterns the shell left as they are (as on
+// Windows, or when quoted) and drops the paths given more than once.
+func expandInputs(args []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(p string) {
+		if k := filepath.Clean(p); !seen[k] {
+			seen[k] = true
+			out = append(out, p)
+		}
+	}
+	for _, a := range args {
+		if strings.ContainsAny(a, "*?[") {
+			if _, err := os.Lstat(a); err != nil {
+				if matches, _ := filepath.Glob(a); len(matches) > 0 {
+					for _, m := range matches {
+						add(m)
+					}
+					continue
+				}
+			}
+		}
+		add(a)
+	}
+	return out
+}
+
+// plan returns the settings of the compilation of each input.
+func plan(c *config, stdout, stderr io.Writer) ([]build.Options, error) {
+	output := c.output
+	if len(c.inputs) > 1 && output != "" {
+		// Several inputs cannot share one file: the output is a directory.
+		if fi, err := os.Stat(output); err == nil && !fi.IsDir() {
+			return nil, &usageError{fmt.Sprintf("--output %s is not a directory (several input files are given)", output)}
+		}
+		if !strings.HasSuffix(output, "/") && !strings.HasSuffix(output, string(filepath.Separator)) {
+			output += "/"
+		}
+	}
+
+	all := make([]build.Options, 0, len(c.inputs))
+	from := map[string]string{}
+	for _, in := range c.inputs {
+		opts := build.Options{
+			Input:    in,
+			Output:   output,
+			Style:    c.style,
+			ImageDir: c.imageDir,
+			Stdout:   stdout,
+			Stderr:   stderr,
+		}
+		if out := build.OutputPath(opts); out != "-" {
+			key := out
+			if abs, err := filepath.Abs(out); err == nil {
+				key = abs
+			}
+			if other, ok := from[key]; ok {
+				return nil, &usageError{fmt.Sprintf("%s and %s would both be written to %s", other, in, out)}
+			}
+			from[key] = in
+		}
+		all = append(all, opts)
+	}
+	return all, nil
 }
 
 func versionString() string {
@@ -184,32 +253,45 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	opts := build.Options{
-		Input:    c.input,
-		Output:   c.output,
-		Style:    c.style,
-		ImageDir: c.imageDir,
-		Stdout:   stdout,
-		Stderr:   stderr,
+	all, err := plan(c, stdout, stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "blank: %v\n\n%s", err, usage)
+		return 2
 	}
 
-	res, err := build.Run(opts)
-	if err != nil {
-		fmt.Fprintf(stderr, "blank: %v\n", err)
-		// With --watch, an error does not end the run: wait for the next change.
-		if !c.watch || errors.Is(err, os.ErrNotExist) {
-			return 1
+	// An error in one manuscript does not stop the others.
+	targets := make([]*target, 0, len(all))
+	failed, missing := false, false
+	for _, opts := range all {
+		t := &target{opts: opts}
+		res, err := build.Run(opts)
+		if res != nil {
+			t.paths = res.Watched
 		}
-	} else {
-		report(stderr, res)
-		if c.open {
-			openBrowser(stderr, res.Output)
+		if err != nil {
+			fmt.Fprintf(stderr, "blank: %v\n", err)
+			failed = true
+			missing = missing || errors.Is(err, os.ErrNotExist)
+			t.openPending = c.open
+		} else {
+			report(stderr, res)
+			if c.open {
+				openBrowser(stderr, res.Output)
+			}
 		}
+		targets = append(targets, t)
 	}
 	if !c.watch {
+		if failed {
+			return 1
+		}
 		return 0
 	}
-	return watch(opts, res, c.open && err != nil, stderr)
+	// With --watch, an error does not end the run: wait for the next change.
+	if missing {
+		return 1
+	}
+	return watch(targets, stderr)
 }
 
 func report(stderr io.Writer, res *build.Result) {
@@ -248,16 +330,27 @@ func changed(a, b map[string]stamp) bool {
 	return false
 }
 
-// watch compiles again whenever one of the watched files changes. The
-// snapshot is taken after each compilation, so the files blank writes itself
-// (front matter, style.css) do not start another one.
-func watch(opts build.Options, res *build.Result, openPending bool, stderr io.Writer) int {
+// target is one manuscript under --watch.
+type target struct {
+	opts  build.Options
+	paths []string
+	last  map[string]stamp
+	// openPending is set while the browser is still to be opened, because
+	// no compilation has succeeded yet.
+	openPending bool
+}
+
+// watch compiles a manuscript again whenever one of the files it depends on
+// changes. The snapshots are taken after the compilations, so the files
+// blank writes itself (front matter, style.css) do not start another one.
+func watch(targets []*target, stderr io.Writer) int {
 	fmt.Fprintln(stderr, "watching for changes (Ctrl+C to stop)")
 	interrupt := make(chan os.Signal, 1)
 	signal.Notify(interrupt, os.Interrupt)
 
-	paths := res.Watched
-	last := snapshot(paths)
+	for _, t := range targets {
+		t.last = snapshot(t.paths)
+	}
 	tick := time.NewTicker(300 * time.Millisecond)
 	defer tick.Stop()
 
@@ -267,25 +360,35 @@ func watch(opts build.Options, res *build.Result, openPending bool, stderr io.Wr
 			return 0
 		case <-tick.C:
 		}
-		if !changed(last, snapshot(paths)) {
+		var dirty []*target
+		for _, t := range targets {
+			if changed(t.last, snapshot(t.paths)) {
+				dirty = append(dirty, t)
+			}
+		}
+		if len(dirty) == 0 {
 			continue
 		}
 		// Let the editor finish writing.
 		time.Sleep(50 * time.Millisecond)
-		r, err := build.Run(opts)
-		if err != nil {
-			fmt.Fprintf(stderr, "blank: %v\n", err)
-		} else {
-			report(stderr, r)
-			if openPending {
-				openBrowser(stderr, r.Output)
-				openPending = false
+		for _, t := range dirty {
+			r, err := build.Run(t.opts)
+			if err != nil {
+				fmt.Fprintf(stderr, "blank: %v\n", err)
+			} else {
+				report(stderr, r)
+				if t.openPending {
+					openBrowser(stderr, r.Output)
+					t.openPending = false
+				}
+			}
+			if r != nil && len(r.Watched) > 0 {
+				t.paths = r.Watched
 			}
 		}
-		if r != nil && len(r.Watched) > 0 {
-			paths = r.Watched
+		for _, t := range dirty {
+			t.last = snapshot(t.paths)
 		}
-		last = snapshot(paths)
 	}
 }
 

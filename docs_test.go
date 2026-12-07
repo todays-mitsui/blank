@@ -61,7 +61,9 @@ func TestGrammarFlag(t *testing.T) {
 func TestUsageErrors(t *testing.T) {
 	for _, args := range [][]string{
 		{},
-		{"a.md", "b.md"},
+		{"-o", "-", "a.md", "b.md"},
+		{"a.md", "-"},
+		{"x/a.md", "y/a.md", "-o", "dist"},
 		{"-"},
 		{"--nope", "a.md"},
 		{"-o", "-", "--watch", "a.md"},
@@ -182,5 +184,54 @@ func TestImages(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(dir, "out", "assets", "a.png")); !bytes.Equal(got, png) {
 		t.Errorf("image was not copied")
+	}
+}
+
+func TestCompileSeveral(t *testing.T) {
+	dir := t.TempDir()
+	fm := "---\ntitle: a\naspect-ratio: 16:9\nmode: light\njustify-content: center\nlang: ja\nbreaks: true\n---\n\n"
+	for name, body := range map[string]string{"a.md": "# A\n", "b.md": "# B\n", "bad.md": "page\n\n```go\nopen\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(fm+body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b := filepath.Join(dir, "a.md"), filepath.Join(dir, "b.md")
+
+	// Each manuscript gets its own HTML; a path given twice is compiled once.
+	var out, errOut bytes.Buffer
+	if code := run([]string{a, b, a}, &out, &errOut); code != 0 {
+		t.Fatalf("code %d: %s", code, errOut.String())
+	}
+	if n := strings.Count(errOut.String(), "wrote "); n != 2 {
+		t.Errorf("wrote %d files, want 2: %s", n, errOut.String())
+	}
+	for _, name := range []string{"a.html", "b.html"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("output: %v", err)
+		}
+	}
+
+	// A pattern the shell did not expand is expanded; an error in one
+	// manuscript does not stop the others; the output is a directory.
+	dist := filepath.Join(dir, "dist")
+	errOut.Reset()
+	if code := run([]string{"-o", dist, filepath.Join(dir, "*.md")}, &out, &errOut); code != 1 {
+		t.Fatalf("code %d, want 1: %s", code, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "bad.md:12: code fence is not closed") {
+		t.Errorf("stderr = %q", errOut.String())
+	}
+	for _, name := range []string{"a.html", "b.html"} {
+		if _, err := os.Stat(filepath.Join(dist, name)); err != nil {
+			t.Errorf("output: %v", err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dist, "bad.html")); err == nil {
+		t.Errorf("output was written despite the error")
+	}
+
+	// With several inputs the output cannot be a file.
+	if code := run([]string{"-o", filepath.Join(dir, "a.html"), a, b}, &out, &errOut); code != 2 {
+		t.Errorf("code %d, want 2", code)
 	}
 }
