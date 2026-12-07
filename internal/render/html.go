@@ -34,6 +34,41 @@ type Options struct {
 	Images *Images
 	// Warn receives warnings that are not tied to a line.
 	Warn func(string)
+	// Meta is what the HTML tells other sites about itself; nil for none.
+	Meta *Meta
+	// Still renders the pages for a picture: nothing but the slide is shown.
+	Still bool
+}
+
+// Meta describes the published slides to the sites that link to them.
+type Meta struct {
+	// URL is the address of the HTML.
+	URL string
+	// Image is the URL of the picture for og:image; empty for none.
+	Image       string
+	ImageWidth  int
+	ImageHeight int
+	// OEmbed is the URL of the oEmbed response (JSON); empty for none.
+	OEmbed string
+}
+
+func (m *Meta) write(b *strings.Builder, title string) {
+	esc := html.EscapeString
+	fmt.Fprintf(b, "<link rel=\"canonical\" href=\"%s\">\n", esc(m.URL))
+	b.WriteString("<meta property=\"og:type\" content=\"website\">\n")
+	fmt.Fprintf(b, "<meta property=\"og:title\" content=\"%s\">\n", esc(title))
+	fmt.Fprintf(b, "<meta property=\"og:url\" content=\"%s\">\n", esc(m.URL))
+	if m.Image != "" {
+		fmt.Fprintf(b, "<meta property=\"og:image\" content=\"%s\">\n", esc(m.Image))
+		fmt.Fprintf(b, "<meta property=\"og:image:width\" content=\"%d\">\n", m.ImageWidth)
+		fmt.Fprintf(b, "<meta property=\"og:image:height\" content=\"%d\">\n", m.ImageHeight)
+		b.WriteString("<meta name=\"twitter:card\" content=\"summary_large_image\">\n")
+	} else {
+		b.WriteString("<meta name=\"twitter:card\" content=\"summary\">\n")
+	}
+	if m.OEmbed != "" {
+		fmt.Fprintf(b, "<link rel=\"alternate\" type=\"application/json+oembed\" href=\"%s\" title=\"%s\">\n", esc(m.OEmbed), esc(title))
+	}
 }
 
 // HTML renders pages as one HTML document.
@@ -74,6 +109,9 @@ func HTML(pages []manuscript.Page, opts Options) (string, error) {
 	b.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
 	b.WriteString("<meta name=\"generator\" content=\"blank\">\n")
 	fmt.Fprintf(&b, "<title>%s</title>\n", html.EscapeString(fm.Title))
+	if opts.Meta != nil {
+		opts.Meta.write(&b, fm.Title)
+	}
 	justify := fm.Justify
 	if justify == "" {
 		justify = "center"
@@ -82,6 +120,9 @@ func HTML(pages []manuscript.Page, opts Options) (string, error) {
 	fmt.Fprintf(&b, "<style>\n%s</style>\n", baseCSS)
 	fmt.Fprintf(&b, "<style>\n%s</style>\n", highlightCSS())
 	fmt.Fprintf(&b, "<style>\n%s</style>\n", closeSafe(opts.Style, "style"))
+	if opts.Still {
+		b.WriteString("<style>\n.page-number { display: none !important; }\n</style>\n")
+	}
 	b.WriteString("</head>\n<body>\n<main class=\"deck\">\n")
 	b.WriteString(slides.String())
 	b.WriteString("</main>\n<div class=\"page-number\"></div>\n")

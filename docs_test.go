@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -70,6 +71,11 @@ func TestUsageErrors(t *testing.T) {
 		{"-o", "-", "--open", "a.md"},
 		{"-o", "-", "--image-dir", "img", "a.md"},
 		{"--style"},
+		{"--url"},
+		{"--url", "example.com/a.html", "a.md"},
+		{"--url", "/slides/a.html", "a.md"},
+		{"--url", "https://example.com/a.html#3", "a.md"},
+		{"--url", "https://example.com/a.html", "-o", "-", "a.md"},
 	} {
 		var out, errOut bytes.Buffer
 		if code := run(args, &out, &errOut); code != 2 {
@@ -233,5 +239,142 @@ func TestCompileSeveral(t *testing.T) {
 	// With several inputs the output cannot be a file.
 	if code := run([]string{"-o", filepath.Join(dir, "a.html"), a, b}, &out, &errOut); code != 2 {
 		t.Errorf("code %d, want 2", code)
+	}
+}
+
+const fullFrontMatter = "---\ntitle: \"A & B\"\naspect-ratio: 4:3\nmode: light\njustify-content: center\nlang: ja\nbreaks: true\n---\n\n"
+
+// Without a browser the metadata is still written; only og:image is left out.
+// A URL that ends with "/" is the directory of the HTML.
+func TestURLWithoutBrowser(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CHROME_PATH", filepath.Join(dir, "no-such-browser"))
+	in := filepath.Join(dir, "a.md")
+	if err := os.WriteFile(in, []byte(fullFrontMatter+"# A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	if code := run([]string{"--url", "https://example.com/talk/", "-o", filepath.Join(dir, "index.html"), in}, &out, &errOut); code != 0 {
+		t.Fatalf("code %d: %s", code, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "warning: cannot take the picture for og:image") {
+		t.Errorf("stderr = %q", errOut.String())
+	}
+	html, _ := os.ReadFile(filepath.Join(dir, "index.html"))
+	for _, want := range []string{
+		`<link rel="canonical" href="https://example.com/talk/index.html">`,
+		`<meta property="og:title" content="A &amp; B">`,
+		`<meta property="og:url" content="https://example.com/talk/index.html">`,
+		`<meta name="twitter:card" content="summary">`,
+		`<link rel="alternate" type="application/json+oembed" href="https://example.com/talk/index.oembed.json" title="A &amp; B">`,
+	} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("output does not contain %q", want)
+		}
+	}
+	if strings.Contains(string(html), "og:image") {
+		t.Errorf("output has og:image without a picture")
+	}
+	oembed, err := os.ReadFile(filepath.Join(dir, "index.oembed.json"))
+	if err != nil {
+		t.Fatalf("oEmbed: %v", err)
+	}
+	for _, want := range []string{`"title": "A & B"`, `"width": 640`, `"height": 480`, `src=\"https://example.com/talk/index.html\"`} {
+		if !strings.Contains(string(oembed), want) {
+			t.Errorf("oEmbed does not contain %q\n%s", want, oembed)
+		}
+	}
+	if strings.Contains(string(oembed), "thumbnail") {
+		t.Errorf("oEmbed has a thumbnail without a picture")
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".blank-og-*")); len(left) > 0 {
+		t.Errorf("temporary files are left: %v", left)
+	}
+}
+
+// fakeBrowser writes a script that stands in for the browser: it saves the
+// page it is shown and writes a file where the picture is asked for.
+func fakeBrowser(t *testing.T, dir string) (shown string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for the browser is a shell script")
+	}
+	shown = filepath.Join(dir, "shown.html")
+	script := "#!/bin/sh\nfor a in \"$@\"; do\n  case \"$a\" in\n    --screenshot=*) printf 'PNG' > \"${a#--screenshot=}\" ;;\n    file://*) cp \"${a#file://}\" '" + shown + "' ;;\n  esac\ndone\n"
+	path := filepath.Join(dir, "browser.sh")
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CHROME_PATH", path)
+	return shown
+}
+
+func TestURLPicture(t *testing.T) {
+	dir := t.TempDir()
+	shown := fakeBrowser(t, dir)
+	in := filepath.Join(dir, "a.md")
+	if err := os.WriteFile(in, []byte(fullFrontMatter+"# First\n\n<!-- title -->\n# Cover\n\n# Last\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	if code := run([]string{"--url", "https://example.com/talks/a.html?v=1", in}, &out, &errOut); code != 0 {
+		t.Fatalf("code %d: %s", code, errOut.String())
+	}
+	if strings.Contains(errOut.String(), "warning") {
+		t.Errorf("stderr = %q", errOut.String())
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "a.og.png")); string(got) != "PNG" {
+		t.Errorf("picture = %q", got)
+	}
+	html, _ := os.ReadFile(filepath.Join(dir, "a.html"))
+	for _, want := range []string{
+		`<meta property="og:url" content="https://example.com/talks/a.html?v=1">`,
+		`<meta property="og:image" content="https://example.com/talks/a.og.png">`,
+		`<meta property="og:image:width" content="1200">`,
+		`<meta name="twitter:card" content="summary_large_image">`,
+	} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("output does not contain %q", want)
+		}
+	}
+	oembed, _ := os.ReadFile(filepath.Join(dir, "a.oembed.json"))
+	if !strings.Contains(string(oembed), `"thumbnail_url": "https://example.com/talks/a.og.png"`) {
+		t.Errorf("oEmbed has no thumbnail\n%s", oembed)
+	}
+
+	// The picture is taken from the title page alone, without the page number.
+	page, err := os.ReadFile(shown)
+	if err != nil {
+		t.Fatalf("the page shown to the browser: %v", err)
+	}
+	if !strings.Contains(string(page), "Cover") || strings.Contains(string(page), "First") || strings.Contains(string(page), "Last") {
+		t.Errorf("the picture is not taken from the title page alone")
+	}
+	if !strings.Contains(string(page), ".page-number { display: none !important; }") || strings.Contains(string(page), "og:") {
+		t.Errorf("the page shown to the browser is not a still")
+	}
+}
+
+// With several inputs the URL is the directory of the HTML files.
+func TestURLSeveral(t *testing.T) {
+	dir := t.TempDir()
+	fakeBrowser(t, dir)
+	for _, name := range []string{"a.md", "b c.md"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(fullFrontMatter+"# A\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, errOut bytes.Buffer
+	if code := run([]string{"--url", "https://example.com/talks", filepath.Join(dir, "a.md"), filepath.Join(dir, "b c.md")}, &out, &errOut); code != 0 {
+		t.Fatalf("code %d: %s", code, errOut.String())
+	}
+	for name, want := range map[string]string{
+		"a.html":   `<meta property="og:url" content="https://example.com/talks/a.html">`,
+		"b c.html": `<meta property="og:image" content="https://example.com/talks/b%20c.og.png">`,
+	} {
+		html, _ := os.ReadFile(filepath.Join(dir, name))
+		if !strings.Contains(string(html), want) {
+			t.Errorf("%s does not contain %q", name, want)
+		}
 	}
 }
