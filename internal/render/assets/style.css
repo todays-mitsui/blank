@@ -35,7 +35,7 @@
 .slide {
   font-family: var(--font-family);
   font-size: var(--font-size);
-  line-height: 1.5;
+  line-height: 1.4;
   font-weight: 500;
   font-feature-settings: "palt";
   overflow-wrap: anywhere;
@@ -96,6 +96,10 @@ em {
 
 del {
   color: var(--color-muted);
+}
+
+small {
+  font-size: 0.6em;
 }
 
 a {
