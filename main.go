@@ -35,7 +35,8 @@ Usage:
 
 Flags:
       --style <path>       CSS file that decides the look
-                           (default: style.css next to the input; generated if missing)
+                           (default: <input name>.css, then style.css, next to
+                           the input; style.css is generated if both are missing)
   -o, --output <path>      output file or directory ("-" for standard output);
                            a directory when several inputs are given
   -w, --watch              compile again whenever a file changes
