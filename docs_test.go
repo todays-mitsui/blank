@@ -132,6 +132,54 @@ func TestCompile(t *testing.T) {
 	if !strings.Contains(string(html), "em { color: red; }") {
 		t.Errorf("output does not use the edited style.css")
 	}
+
+	// A CSS file named after the manuscript comes before style.css.
+	if err := os.WriteFile(filepath.Join(dir, "article.css"), []byte("em { color: blue; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := run([]string{in}, &out, &errOut); code != 0 {
+		t.Fatalf("third run: code %d: %s", code, errOut.String())
+	}
+	html, _ = os.ReadFile(filepath.Join(dir, "article.html"))
+	if !strings.Contains(string(html), "em { color: blue; }") || strings.Contains(string(html), "em { color: red; }") {
+		t.Errorf("output does not use article.css in place of style.css")
+	}
+
+	// --style comes before both.
+	other := filepath.Join(dir, "other.css")
+	if err := os.WriteFile(other, []byte("em { color: green; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := run([]string{"--style", other, in}, &out, &errOut); code != 0 {
+		t.Fatalf("fourth run: code %d: %s", code, errOut.String())
+	}
+	html, _ = os.ReadFile(filepath.Join(dir, "article.html"))
+	if !strings.Contains(string(html), "em { color: green; }") || strings.Contains(string(html), "em { color: blue; }") {
+		t.Errorf("output does not use the file given with --style")
+	}
+}
+
+// With a CSS file named after the manuscript, style.css is not generated.
+func TestCompileWithOwnStyle(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "article.md")
+	if err := os.WriteFile(in, []byte("# Hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "article.css"), []byte("em { color: blue; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	if code := run([]string{in}, &out, &errOut); code != 0 {
+		t.Fatalf("code %d: %s", code, errOut.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "style.css")); !os.IsNotExist(err) {
+		t.Errorf("style.css was generated: %v", err)
+	}
+	html, _ := os.ReadFile(filepath.Join(dir, "article.html"))
+	if !strings.Contains(string(html), "em { color: blue; }") {
+		t.Errorf("output does not use article.css")
+	}
 }
 
 func TestCompileErrorHasLine(t *testing.T) {

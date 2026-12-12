@@ -15,6 +15,8 @@ This document is a translation of [style.ja.md](./style.ja.md). If the two disag
   - Write sizes in `px` or `em`, relative to this height of 1080px
 - The styles that page navigation and the like depend on are built into blank. A mistake in `style.css` does not break them
 - To go back to the default, delete `style.css` and compile again
+- If there is a CSS file named after the manuscript (`article.css` for `article.md`), that manuscript uses it in place of `style.css`. Use it to change the look of one manuscript among those in the same place
+  - `style.css` is not read then. Copy `style.css` and edit the copy
 
 ## Values you will often change
 

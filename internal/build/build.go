@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/todays-mitsui/blank/internal/manuscript"
@@ -72,11 +73,22 @@ func Run(opts Options) (*Result, error) {
 
 	// The style is decided first, so that a manuscript with an error is
 	// still watched together with its style.
-	stylePath := opts.Style
+	stylePath, generate := opts.Style, false
 	if stylePath == "" {
-		stylePath = filepath.Join(dir, "style.css")
+		// A CSS file named after the manuscript comes before style.css. It
+		// is watched even while it is missing, so that creating it compiles
+		// the manuscript again.
+		own := filepath.Join(dir, name+".css")
+		res.Watched = append(res.Watched, own)
+		if _, err := os.Stat(own); errors.Is(err, os.ErrNotExist) {
+			stylePath, generate = filepath.Join(dir, "style.css"), true
+		} else {
+			stylePath = own
+		}
 	}
-	res.Watched = append(res.Watched, stylePath)
+	if !slices.Contains(res.Watched, stylePath) {
+		res.Watched = append(res.Watched, stylePath)
+	}
 
 	doc, err := manuscript.Read(data, name)
 	if err != nil {
@@ -107,7 +119,7 @@ func Run(opts Options) (*Result, error) {
 		warn(w.Line, w.Msg)
 	}
 
-	style, err := readStyle(opts, stylePath, warn)
+	style, err := readStyle(opts, stylePath, generate, warn)
 	if err != nil {
 		return res, err
 	}
@@ -167,17 +179,16 @@ func Run(opts Options) (*Result, error) {
 	return res, nil
 }
 
-// readStyle returns the CSS that decides the look. Without --style and
-// without a style.css next to the manuscript, it generates one.
-func readStyle(opts Options, path string, warn func(int, string)) (string, error) {
+// readStyle returns the CSS that decides the look. With generate, a missing
+// file is written with the default style: that is the style.css next to the
+// manuscript, when neither --style nor a CSS file named after the manuscript
+// decides the look.
+func readStyle(opts Options, path string, generate bool, warn func(int, string)) (string, error) {
 	data, err := os.ReadFile(path)
 	if err == nil {
 		return string(data), nil
 	}
-	if opts.Style != "" {
-		return "", fmt.Errorf("cannot read the style file: %v", err)
-	}
-	if !errors.Is(err, os.ErrNotExist) {
+	if !generate || !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("cannot read the style file: %v", err)
 	}
 	if err := os.WriteFile(path, []byte(render.DefaultStyle), 0o644); err != nil {
