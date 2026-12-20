@@ -14,7 +14,13 @@ blank は Markdown ファイルからプレゼン用のスライドを作る、�
 
 ## インストール
 
-Go 1.27 以上が必要です。
+macOS や Linux では、Homebrew でインストールできます。
+
+```
+$ brew install todays-mitsui/tap/blank
+```
+
+Go 1.27 以上があれば、`go install` でもインストールできます。
 
 ```
 $ go install github.com/todays-mitsui/blank@latest
